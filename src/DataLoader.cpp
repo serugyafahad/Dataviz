@@ -1,36 +1,40 @@
 #include "DataLoader.hpp"
-
 #include <fstream>
-#include <sstream>
 #include <stdexcept>
+#include <iterator>
 
-// Read the file line by line and separate each line into its columns.
 DataLoader::Table DataLoader::loadCSV(const std::string& filePath, char delimiter) {
-    std::ifstream file(filePath);
-
-    if (!file.is_open()) {
-        throw std::runtime_error("Could not open file: " + filePath);
-    }
-
+    std::ifstream file(filePath, std::ios::binary);
+    if (!file) throw std::runtime_error("Could not open file: " + filePath);
+    std::string input((std::istreambuf_iterator<char>(file)), {});
+    if (input.compare(0, 3, "\xEF\xBB\xBF") == 0) input.erase(0, 3);
     Table table;
-    std::string line;
-
-    while (std::getline(file, line)) {
-        Row row;
-        std::stringstream stream(line);
-        std::string cell;
-
-        while (std::getline(stream, cell, delimiter)) {
-            row.push_back(cell);
+    Row row;
+    std::string cell;
+    bool quoted = false, closed = false, started = false;
+    auto field = [&] { row.push_back(cell); cell.clear(); closed = false; started = false; };
+    auto record = [&] { field(); table.push_back(row); row.clear(); };
+    for (std::size_t i = 0; i < input.size(); ++i) {
+        char ch = input[i];
+        if (quoted) {
+            if (ch == '"') {
+                if (i + 1 < input.size() && input[i+1] == '"') { cell += '"'; ++i; }
+                else { quoted = false; closed = true; }
+            } else cell += ch;
+        } else if (ch == delimiter) {
+            field();
+        } else if (ch == '\r' || ch == '\n') {
+            if (ch == '\r' && i+1 < input.size() && input[i+1] == '\n') ++i;
+            record();
+        } else if (closed) {
+            if (ch != ' ' && ch != '\t') throw std::runtime_error("Unexpected text after quoted CSV field");
+        } else if (ch == '"' && !started) {
+            quoted = true; started = true;
+        } else {
+            cell += ch; started = true;
         }
-
-        // Preserve a trailing empty CSV field, for example: a,b,
-        if (!line.empty() && line.back() == delimiter) {
-            row.push_back("");
-        }
-
-        table.push_back(row);
     }
-
+    if (quoted) throw std::runtime_error("Unterminated quoted CSV field");
+    if (started || closed || !row.empty() || !cell.empty()) record();
     return table;
 }
