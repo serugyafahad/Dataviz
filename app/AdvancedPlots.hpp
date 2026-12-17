@@ -23,11 +23,11 @@ inline void draw(QPainter& p,QRectF area,const QString& k,const Dataset& d,QColo
 p.save();p.setRenderHint(QPainter::Antialiasing);
 const bool dark=qApp->property("dark").toBool();
 const QColor textColor=dark?QColor("#e6eef8"):QColor("#20354a");
-const QColor mutedColor=dark?QColor("#91a4bb"):mutedColor;
-const QColor gridColor=dark?QColor("#26364d"):gridColor;
+const QColor mutedColor=dark?QColor("#91a4bb"):QColor("#64748b");
+const QColor gridColor=dark?QColor("#26364d"):QColor("#e2e8f0");
 const QColor panelColor=dark?QColor("#111c2e"):QColor("#ffffff");
-const QColor borderColor=dark?QColor("#34465f"):borderColor;
-const QColor mutedGridColor=dark?QColor("#52657d"):mutedGridColor;
+const QColor borderColor=dark?QColor("#34465f"):QColor("#cbd5e1");
+const QColor mutedGridColor=dark?QColor("#52657d"):QColor("#b0becd");
 p.setPen(textColor);p.drawText(QRectF(area.left(),area.top()+8,area.width(),30),Qt::AlignCenter,title);QRectF a=area.adjusted(65,50,-35,-55);
 auto msg=[&](QString s){p.setPen(mutedColor);p.drawText(a,Qt::AlignCenter,s);};
 auto axis=[&](QString x,QString y){p.setPen(mutedColor);p.drawLine(a.bottomLeft(),a.bottomRight());p.drawLine(a.bottomLeft(),a.topLeft());p.drawText(QRectF(a.left(),a.bottom()+15,a.width(),24),Qt::AlignCenter,x);p.save();p.translate(a.left()-35,a.center().y());p.rotate(-90);p.drawText(QRectF(-a.height()/2,-12,a.height(),24),Qt::AlignCenter,y);p.restore();};
