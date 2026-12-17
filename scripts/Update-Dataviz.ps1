@@ -2,7 +2,9 @@ param([Parameter(Mandatory=$true)][string]$InstallDir,[int]$AppPid=0,[switch]$Si
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Windows.Forms
 function Show-Notice([string]$Message,[string]$Title='Dataviz Updates',[string]$Kind='Information') {
-    [void][System.Windows.Forms.MessageBox]::Show($Message,$Title,[System.Windows.Forms.MessageBoxButtons]::OK,[System.Windows.Forms.MessageBoxIcon]::$Kind)
+    $icon = [System.Windows.Forms.MessageBoxIcon]::Information
+    if ($Kind -eq 'Error') { $icon = [System.Windows.Forms.MessageBoxIcon]::Error }
+    [void][System.Windows.Forms.MessageBox]::Show($Message,$Title,[System.Windows.Forms.MessageBoxButtons]::OK,$icon)
 }
 function Get-AssetUrl($Release,[string]$Name) {
     $items=@($Release.assets | Where-Object { $_.name -ceq $Name })
@@ -76,7 +78,7 @@ try {
     if(Test-Path -LiteralPath $target){throw "Build $version already exists. No existing files were overwritten."}
     New-Item -ItemType Directory -Path $managed -Force | Out-Null
     if($AppPid -gt 0){
-        $choice=[System.Windows.Forms.MessageBox]::Show("All $count files passed integrity checks. Dataviz must close briefly to finish installation. Continue?",'Ready to Install',[System.Windows.Forms.MessageBoxButtons]::YesNo,[System.Windows.Forms.MessageBoxIcon]::Information)
+        $choice=[System.Windows.Forms.MessageBox]::Show("All $count files passed integrity checks. Click Yes, then close this Dataviz window to finish installation. Your previous version will be retained.",'Ready to Install',[System.Windows.Forms.MessageBoxButtons]::YesNo,[System.Windows.Forms.MessageBoxIcon]::Information)
         if($choice -ne [System.Windows.Forms.DialogResult]::Yes){return}
         Wait-Process -Id $AppPid -ErrorAction SilentlyContinue
     }
