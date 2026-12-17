@@ -60,6 +60,13 @@ jobs:
           New-Item -ItemType Directory -Force release-assets | Out-Null
           Compress-Archive -Path (Join-Path $root '*') -DestinationPath (Join-Path (Get-Location) 'Dataviz-Windows.zip') -CompressionLevel Optimal -Force
           Move-Item -LiteralPath Dataviz-Windows.zip -Destination release-assets/
+          $zipPath = Join-Path 'release-assets' 'Dataviz-Windows.zip'
+          $zipHash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($zipHash -notmatch '^[0-9a-f]{64}$') { throw "Windows ZIP SHA-256 generation failed." }
+          Set-Content -LiteralPath (Join-Path 'release-assets' 'Dataviz-Windows.sha256') -Value $zipHash -Encoding ascii
+          $verifiedZipHash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          $recordedZipHash = (Get-Content -LiteralPath (Join-Path 'release-assets' 'Dataviz-Windows.sha256') -Raw).Trim()
+          if ($verifiedZipHash -cne $recordedZipHash) { throw "Windows ZIP checksum verification failed." }
           Copy-Item $manifestPath release-assets/
           Copy-Item (Join-Path $root 'Dataviz-manifest.sha256') release-assets/
           foreach ($record in $records) {
@@ -100,6 +107,14 @@ jobs:
         run: |
           $tag = "build-${{ github.run_number }}"
           $assets = @(Get-ChildItem -LiteralPath release-assets -File | Sort-Object Name | ForEach-Object { $_.FullName })
-          if ($assets.Count -lt 3) { throw "Release asset set is incomplete." }
-          & gh release create $tag @assets --target "${{ github.sha }}" --title "Dataviz build ${{ github.run_number }}" --notes "Verified Windows build. Individual files are integrity-checked by the Dataviz updater; no archive required." --latest
+          $required = @('Dataviz-Windows.zip', 'Dataviz-Windows.sha256', 'Dataviz-manifest.json', 'Dataviz-manifest.sha256')
+          foreach ($name in $required) {
+            if (-not (Test-Path -LiteralPath (Join-Path 'release-assets' $name) -PathType Leaf)) { throw "Required release asset missing: $name" }
+          }
+          $zipPath = Join-Path 'release-assets' 'Dataviz-Windows.zip'
+          $expectedZipHash = (Get-Content -LiteralPath (Join-Path 'release-assets' 'Dataviz-Windows.sha256') -Raw).Trim()
+          $actualZipHash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($expectedZipHash -notmatch '^[0-9a-f]{64}$' -or $expectedZipHash -cne $actualZipHash) { throw "Windows ZIP checksum validation failed before publishing." }
+          if ($assets.Count -lt 5) { throw "Release asset set is incomplete." }
+          & gh release create $tag @assets --target "${{ github.sha }}" --title "Dataviz build ${{ github.run_number }}" --notes "Verified Windows build. Download Dataviz-Windows.zip with Dataviz-Windows.sha256 and verify the archive before extracting. The manifest and individual payload assets support the in-app updater." --latest
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
