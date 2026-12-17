@@ -1,0 +1,5 @@
+<RCC>
+  <qresource prefix="/dataviz">
+    <file alias="icon.svg">dataviz.svg</file>
+  </qresource>
+</RCC>

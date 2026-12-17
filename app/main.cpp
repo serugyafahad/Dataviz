@@ -21,6 +21,7 @@
 #include "KDEPlot.hpp"
 #include "CountPlot.hpp"
 #include "Renderer.hpp"
+#include "StudioTheme.hpp"
 
 class Plot : public QWidget {
 public:
@@ -61,41 +62,285 @@ public:
   }else setToolTip(QString("Drag to pan; wheel to zoom"));
  }
  void draw(QPainter& p,QRectF area) {
- p.save();p.setRenderHint(QPainter::Antialiasing);p.fillRect(area,Qt::white);
- p.translate(area.center()+pan);p.scale(zoom,zoom);p.translate(-area.center());
- if(!warning.isEmpty()){p.setPen(QColor("#475569"));p.drawText(area.adjusted(40,40,-40,-40),Qt::AlignCenter|Qt::TextWordWrap,warning);p.restore();return;}
- if(dvstudio::isAdvanced(kind)){dvstudio::draw(p,area,kind,dataset,ink,bins,title);p.restore();return;}
- if(!svg.isEmpty()){QSvgRenderer s(svg);s.render(&p,area);p.restore();return;}
- QRectF a=area.adjusted(65,45,-30,-55);p.setPen(QColor("#172b40"));p.drawText(QRectF(area.left(),area.top()+8,area.width(),30),Qt::AlignCenter,title);
- if(kind=="Pie"||kind=="Donut"){double sum=0;for(auto b:bars)sum+=b.second;double start=0;QRectF circle(a.center().x()-a.height()*.4,a.top()+a.height()*.1,a.height()*.8,a.height()*.8);int i=0;for(auto b:bars){double span=sum?360*b.second/sum:0;p.setBrush(QColor::fromHsv((i*67+195)%360,170,210));p.setPen(Qt::white);p.drawPie(circle,int(start*16),int(span*16));p.setPen(Qt::black);p.drawText(QPointF(a.left(),a.top()+15+i*17),b.first+" "+QString::number(b.second));start+=span;++i;}if(kind=="Donut"){p.setBrush(Qt::white);p.setPen(Qt::NoPen);p.drawEllipse(circle.adjusted(circle.width()*.3,circle.height()*.3,-circle.width()*.3,-circle.height()*.3));}p.restore();return;}
- if(pts.isEmpty()&&bars.isEmpty()&&values.isEmpty()){p.drawText(a,Qt::AlignCenter,"No valid observations for this plot");p.restore();return;}
- double xmin=0,xmax=1,ymin=0,ymax=1;
- if(!pts.isEmpty()){xmin=xmax=pts[0].x();ymin=ymax=pts[0].y();for(auto q:pts){xmin=std::min(xmin,q.x());xmax=std::max(xmax,q.x());ymin=std::min(ymin,q.y());ymax=std::max(ymax,q.y());}}
- if(!bars.isEmpty()){xmin=0;xmax=bars.size();ymin=0;ymax=1;for(auto b:bars){ymax=std::max(ymax,b.second);ymin=std::min(ymin,b.second);}}
- if(kind=="Box"){xmin=0;xmax=1;ymin=*std::min_element(values.begin(),values.end());ymax=*std::max_element(values.begin(),values.end());}
- if(kind=="Area"){ymin=std::min(ymin,0.);ymax=std::max(ymax,0.);}
- if(xmin==xmax){xmin-=.5;xmax+=.5;}if(ymin==ymax){ymin-=.5;ymax+=.5;}
- auto X=[&](double x){return a.left()+(x-xmin)/(xmax-xmin)*a.width();};auto Y=[&](double y){return a.bottom()-(y-ymin)/(ymax-ymin)*a.height();};
- for(int i=0;i<=5;++i){double t=i/5.;p.setPen(QColor("#dce4eb"));if(grid){p.drawLine(QPointF(a.left(),Y(ymin+t*(ymax-ymin))),QPointF(a.right(),Y(ymin+t*(ymax-ymin))));p.drawLine(QPointF(X(xmin+t*(xmax-xmin)),a.top()),QPointF(X(xmin+t*(xmax-xmin)),a.bottom()));}p.setPen(QColor("#334155"));p.drawText(QRectF(a.left()-60,Y(ymin+t*(ymax-ymin))-9,55,18),Qt::AlignRight,QString::number(ymin+t*(ymax-ymin),'g',4));if(bars.isEmpty()&&xLabels.isEmpty())p.drawText(QRectF(X(xmin+t*(xmax-xmin))-28,a.bottom()+5,56,18),Qt::AlignCenter,QString::number(xmin+t*(xmax-xmin),'g',4));}
- if(!xLabels.isEmpty()){p.setPen(QColor("#334155"));for(int i=0;i<xLabels.size();++i)if(i+1>=xmin&&i+1<=xmax&&!xLabels[i].isEmpty()&&(a.width()>650||i%2==0))p.drawText(QRectF(X(i+1)-28,a.bottom()+5,56,18),Qt::AlignCenter,xLabels[i]);}
- p.setPen(QColor("#334155"));p.drawLine(a.bottomLeft(),a.bottomRight());p.drawLine(a.bottomLeft(),a.topLeft());p.drawText(QRectF(a.left(),a.bottom()+28,a.width(),22),Qt::AlignCenter,xl);p.save();p.translate(area.left()+13,a.center().y());p.rotate(-90);p.drawText(QRectF(-a.height()/2,-10,a.height(),20),Qt::AlignCenter,yl);p.restore();
- p.setPen(QPen(ink,1.7));QColor fill=ink;fill.setAlpha(75);p.setBrush(fill);
- if(!bars.isEmpty()){for(int i=0;i<bars.size();++i){p.drawRect(QRectF(QPointF(X(i+.12),Y(bars[i].second)),QPointF(X(i+.88),Y(0))).normalized());if(bars.size()<=15)p.drawText(QRectF(X(i),a.bottom()+4,a.width()/bars.size(),22),Qt::AlignCenter,bars[i].first.left(12));}}
- else if(kind=="Box"){auto z=dv::box(std::vector<double>(values.begin(),values.end()));double x=X(.5),w=a.width()*.18;p.drawLine(QPointF(x,Y(z.low)),QPointF(x,Y(z.high)));p.drawRect(QRectF(QPointF(x-w,Y(z.q3)),QPointF(x+w,Y(z.q1))));p.drawLine(QPointF(x-w,Y(z.median)),QPointF(x+w,Y(z.median)));for(double y:z.outliers)p.drawEllipse(QPointF(x,Y(y)),3,3);}
- else if(kind=="Scatter"||kind=="Regression"){for(auto q:pts)p.drawEllipse(QPointF(X(q.x()),Y(q.y())),3,3);if(kind=="Regression"){std::vector<double>x,y;for(auto q:pts){x.push_back(q.x());y.push_back(q.y());}auto f=dv::regression(x,y);p.setPen(QPen(QColor("#df8030"),2));p.drawLine(QPointF(X(xmin),Y(f.intercept+f.slope*xmin)),QPointF(X(xmax),Y(f.intercept+f.slope*xmax)));}}
- else{QPainterPath path;path.moveTo(X(pts[0].x()),Y(pts[0].y()));for(int i=1;i<pts.size();++i){if(kind=="ECDF"||kind=="Step")path.lineTo(X(pts[i].x()),Y(pts[i-1].y()));path.lineTo(X(pts[i].x()),Y(pts[i].y()));}if(kind=="Area"){path.lineTo(X(pts.last().x()),Y(0));path.lineTo(X(pts.first().x()),Y(0));path.closeSubpath();p.drawPath(path);}else{p.setBrush(Qt::NoBrush);p.drawPath(path);}}
- p.restore();
+  const bool dark=qApp->property("dark").toBool();
+  const QColor canvas=dark?QColor("#0b1220"):QColor("#ffffff");
+  const QColor textColor=dark?QColor("#e6eef8"):QColor("#172b40");
+  const QColor axisColor=dark?QColor("#91a4bb"):QColor("#334155");
+  const QColor gridColor=dark?QColor("#26364d"):QColor("#dce4eb");
+  p.save();
+  p.setRenderHint(QPainter::Antialiasing);
+  p.fillRect(area,canvas);
+  p.translate(area.center()+pan);
+  p.scale(zoom,zoom);
+  p.translate(-area.center());
+  if(!warning.isEmpty()){
+   p.setPen(axisColor);
+   p.drawText(area.adjusted(40,40,-40,-40),Qt::AlignCenter|Qt::TextWordWrap,warning);
+   p.restore();
+   return;
+  }
+  if(dvstudio::isAdvanced(kind)){
+   dvstudio::draw(p,area,kind,dataset,ink,bins,title);
+   p.restore();
+   return;
+  }
+  if(!svg.isEmpty()){
+   QByteArray themedSvg=svg;
+   themedSvg.replace("fill=\"white\"",QByteArray("fill=\"")+canvas.name().toUtf8()+"\"");
+   themedSvg.replace("fill=\"black\"",QByteArray("fill=\"")+textColor.name().toUtf8()+"\"");
+   themedSvg.replace("stroke=\"black\"",QByteArray("stroke=\"")+axisColor.name().toUtf8()+"\"");
+   themedSvg.replace("stroke=\"#dce4eb\"",QByteArray("stroke=\"")+gridColor.name().toUtf8()+"\"");
+   themedSvg.replace("fill=\"steelblue\"",QByteArray("fill=\"")+ink.name().toUtf8()+"\"");
+   themedSvg.replace("fill=\"seagreen\"",QByteArray("fill=\"")+ink.name().toUtf8()+"\"");
+   themedSvg.replace("stroke=\"darkorange\"","stroke=\"#f59e0b\"");
+   themedSvg.replace("<text",QByteArray("<text fill=\"")+textColor.name().toUtf8()+"\"");
+   QSvgRenderer renderer(themedSvg);
+   renderer.render(&p,area);
+   p.restore();
+   return;
+  }
+  QRectF a=area.adjusted(65,45,-30,-55);
+  p.setPen(textColor);
+  p.drawText(QRectF(area.left(),area.top()+8,area.width(),30),Qt::AlignCenter,title);
+  if(kind=="Pie"||kind=="Donut"){
+   double sum=0;for(auto b:bars)sum+=b.second;
+   double start=0;
+   QRectF circle(a.center().x()-a.height()*.4,a.top()+a.height()*.1,a.height()*.8,a.height()*.8);
+   int i=0;
+   for(auto b:bars){
+    double span=sum?360*b.second/sum:0;
+    p.setBrush(QColor::fromHsv((i*67+195)%360,170,210));
+    p.setPen(canvas);
+    p.drawPie(circle,int(start*16),int(span*16));
+    p.setPen(textColor);
+    p.drawText(QPointF(a.left(),a.top()+15+i*17),b.first+" "+QString::number(b.second));
+    start+=span;++i;
+   }
+   if(kind=="Donut"){
+    p.setBrush(canvas);p.setPen(Qt::NoPen);
+    p.drawEllipse(circle.adjusted(circle.width()*.3,circle.height()*.3,-circle.width()*.3,-circle.height()*.3));
+   }
+   p.restore();return;
+  }
+  if(pts.isEmpty()&&bars.isEmpty()&&values.isEmpty()){
+   p.setPen(axisColor);p.drawText(a,Qt::AlignCenter,"No valid observations for this plot");p.restore();return;
+  }
+  double xmin=0,xmax=1,ymin=0,ymax=1;
+  if(!pts.isEmpty()){xmin=xmax=pts[0].x();ymin=ymax=pts[0].y();for(auto q:pts){xmin=std::min(xmin,q.x());xmax=std::max(xmax,q.x());ymin=std::min(ymin,q.y());ymax=std::max(ymax,q.y());}}
+  if(!bars.isEmpty()){xmin=0;xmax=bars.size();ymin=0;ymax=1;for(auto b:bars){ymax=std::max(ymax,b.second);ymin=std::min(ymin,b.second);}}
+  if(kind=="Box"){xmin=0;xmax=1;ymin=*std::min_element(values.begin(),values.end());ymax=*std::max_element(values.begin(),values.end());}
+  if(kind=="Area"){ymin=std::min(ymin,0.);ymax=std::max(ymax,0.);}
+  if(xmin==xmax){xmin-=.5;xmax+=.5;}if(ymin==ymax){ymin-=.5;ymax+=.5;}
+  auto X=[&](double x){return a.left()+(x-xmin)/(xmax-xmin)*a.width();};
+  auto Y=[&](double y){return a.bottom()-(y-ymin)/(ymax-ymin)*a.height();};
+  for(int i=0;i<=5;++i){
+   double t=i/5.;p.setPen(gridColor);
+   if(grid){p.drawLine(QPointF(a.left(),Y(ymin+t*(ymax-ymin))),QPointF(a.right(),Y(ymin+t*(ymax-ymin))));p.drawLine(QPointF(X(xmin+t*(xmax-xmin)),a.top()),QPointF(X(xmin+t*(xmax-xmin)),a.bottom()));}
+   p.setPen(axisColor);
+   p.drawText(QRectF(a.left()-60,Y(ymin+t*(ymax-ymin))-9,55,18),Qt::AlignRight,QString::number(ymin+t*(ymax-ymin),'g',4));
+   if(bars.isEmpty()&&xLabels.isEmpty())p.drawText(QRectF(X(xmin+t*(xmax-xmin))-28,a.bottom()+5,56,18),Qt::AlignCenter,QString::number(xmin+t*(xmax-xmin),'g',4));
+  }
+  if(!xLabels.isEmpty()){p.setPen(axisColor);for(int i=0;i<xLabels.size();++i)if(i+1>=xmin&&i+1<=xmax&&!xLabels[i].isEmpty()&&(a.width()>650||i%2==0))p.drawText(QRectF(X(i+1)-28,a.bottom()+5,56,18),Qt::AlignCenter,xLabels[i]);}
+  p.setPen(axisColor);
+  p.drawLine(a.bottomLeft(),a.bottomRight());p.drawLine(a.bottomLeft(),a.topLeft());
+  p.drawText(QRectF(a.left(),a.bottom()+28,a.width(),22),Qt::AlignCenter,xl);
+  p.save();p.translate(area.left()+13,a.center().y());p.rotate(-90);p.drawText(QRectF(-a.height()/2,-10,a.height(),20),Qt::AlignCenter,yl);p.restore();
+  p.setPen(QPen(ink,1.7));QColor fill=ink;fill.setAlpha(75);p.setBrush(fill);
+  if(!bars.isEmpty()){for(int i=0;i<bars.size();++i){p.drawRect(QRectF(QPointF(X(i+.12),Y(bars[i].second)),QPointF(X(i+.88),Y(0))).normalized());if(bars.size()<=15)p.drawText(QRectF(X(i),a.bottom()+4,a.width()/bars.size(),22),Qt::AlignCenter,bars[i].first.left(12));}}
+  else if(kind=="Box"){auto z=dv::box(std::vector<double>(values.begin(),values.end()));double x=X(.5),w=a.width()*.18;p.drawLine(QPointF(x,Y(z.low)),QPointF(x,Y(z.high)));p.drawRect(QRectF(QPointF(x-w,Y(z.q3)),QPointF(x+w,Y(z.q1))));p.drawLine(QPointF(x-w,Y(z.median)),QPointF(x+w,Y(z.median)));for(double y:z.outliers)p.drawEllipse(QPointF(x,Y(y)),3,3);}
+  else if(kind=="Scatter"||kind=="Regression"){for(auto q:pts)p.drawEllipse(QPointF(X(q.x()),Y(q.y())),3,3);if(kind=="Regression"){std::vector<double>x,y;for(auto q:pts){x.push_back(q.x());y.push_back(q.y());}auto f=dv::regression(x,y);p.setPen(QPen(QColor("#f59e0b"),2));p.drawLine(QPointF(X(xmin),Y(f.intercept+f.slope*xmin)),QPointF(X(xmax),Y(f.intercept+f.slope*xmax)));}}
+  else{QPainterPath path;path.moveTo(X(pts[0].x()),Y(pts[0].y()));for(int i=1;i<pts.size();++i){if(kind=="ECDF"||kind=="Step")path.lineTo(X(pts[i].x()),Y(pts[i-1].y()));path.lineTo(X(pts[i].x()),Y(pts[i].y()));}if(kind=="Area"){path.lineTo(X(pts.last().x()),Y(0));path.lineTo(X(pts.first().x()),Y(0));path.closeSubpath();p.drawPath(path);}else{p.setBrush(Qt::NoBrush);p.drawPath(path);}}
+  p.restore();
  }
 };
 class Studio:public QMainWindow{
  QTableWidget *table,*frequencyTable; QComboBox *type,*xc,*yc,*zc,*histMode; QSpinBox *bins; QLabel *summary,*compat,*xRole,*yRole,*zRole,*binRole,*classWidthInfo; QCheckBox *gridControl,*histBoundaries,*histTableToggle; QWidget *histOptionsPanel; QLineEdit *title; Plot *plot; bool loading=false;
 public:
- Studio(){setWindowTitle("Dataviz Studio");resize(1250,780);auto root=new QWidget;setCentralWidget(root);auto outer=new QVBoxLayout(root);auto toolbar=new QHBoxLayout;outer->addLayout(toolbar);auto button=[&](QString name,auto fn){auto b=new QPushButton(name);toolbar->addWidget(b);connect(b,&QPushButton::clicked,this,fn);};button("Open CSV",[&]{auto f=QFileDialog::getOpenFileName(this,"Open dataset",{},"CSV (*.csv);;All files (*)");if(!f.isEmpty())load(f);});button("Save CSV",[&]{save();});button("Add row",[&]{table->insertRow(table->rowCount());});button("Delete row",[&]{if(table->currentRow()>=0){table->removeRow(table->currentRow());refresh();}});button("Open project",[&]{project(false);});button("Save project",[&]{project(true);});button("Export",[&]{exportPlot();});button("Reset view",[&]{plot->zoom=1;plot->pan={};plot->update();});button("Updates",[&]{checkUpdates(false);});button("Theme",[&]{bool dark=qApp->property("dark").toBool();qApp->setProperty("dark",!dark);qApp->setStyleSheet(dark?"":"QWidget{background:#182331;color:#e5edf6} QLineEdit,QComboBox,QSpinBox,QTableWidget{background:#243446} QPushButton{background:#30465d;padding:6px;border-radius:4px} QPushButton:hover{background:#426582}");});toolbar->addStretch();
- auto split=new QSplitter;outer->addWidget(split,1);auto left=new QWidget;auto l=new QVBoxLayout(left);l->addWidget(new QLabel("DATASET"));table=new QTableWidget;table->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);l->addWidget(table);summary=new QLabel;summary->setWordWrap(true);l->addWidget(summary);split->addWidget(left);
- auto right=new QWidget;auto rr=new QVBoxLayout(right);auto form=new QHBoxLayout;type=new QComboBox;type->addItems({"Histogram","Count","KDE","Line","Scatter","Bar","Pie","Donut","Box","ECDF","Area","Step","Regression"});type->addItems(dvstudio::names());type->setMaxVisibleItems(12);type->setStyleSheet("QComboBox { combobox-popup: 0; }");xc=new QComboBox;yc=new QComboBox;zc=new QComboBox;bins=new QSpinBox;bins->setRange(1,200);bins->setValue(10);form->setContentsMargins(0,0,0,0);form->setSpacing(8);type->setFixedWidth(175);xc->setFixedWidth(145);yc->setFixedWidth(145);zc->setFixedWidth(145);bins->setFixedWidth(72);auto plotRole=new QLabel("Plot");plotRole->setFixedWidth(32);xRole=new QLabel("X");xRole->setFixedWidth(34);yRole=new QLabel("Y");yRole->setFixedWidth(34);zRole=new QLabel("Group/Z");zRole->setFixedWidth(52);binRole=new QLabel("Bins");binRole->setFixedWidth(30);for(auto w:QList<QWidget*>{plotRole,type,xRole,xc,yRole,yc,zRole,zc,binRole,bins})form->addWidget(w);form->addStretch(1);rr->addLayout(form);
- histOptionsPanel=new QWidget;auto histOptions=new QHBoxLayout(histOptionsPanel);histOptions->setContentsMargins(0,0,0,0);histOptions->setSpacing(10);histOptions->addWidget(new QLabel("Histogram mode"));histMode=new QComboBox;histMode->addItems({"Frequency","Frequency density","Relative frequency"});histMode->setFixedWidth(190);histOptions->addWidget(histMode);histBoundaries=new QCheckBox("Show class boundaries");histBoundaries->setChecked(true);histOptions->addWidget(histBoundaries);histTableToggle=new QCheckBox("Frequency table");histTableToggle->setChecked(true);histOptions->addWidget(histTableToggle);classWidthInfo=new QLabel("Class width: automatic (range ÷ bins)");histOptions->addWidget(classWidthInfo);histOptions->addStretch(1);rr->addWidget(histOptionsPanel);
- compat=new QLabel;compat->setWordWrap(true);rr->addWidget(compat);auto props=new QHBoxLayout;title=new QLineEdit;title->setPlaceholderText("Custom plot title");props->addWidget(title);auto color=new QPushButton("Color");props->addWidget(color);auto grid=new QCheckBox("Grid");gridControl=grid;grid->setChecked(true);props->addWidget(grid);rr->addLayout(props);plot=new Plot;rr->addWidget(plot,1);frequencyTable=new QTableWidget;frequencyTable->setColumnCount(7);frequencyTable->setHorizontalHeaderLabels({"Lower CB","Upper CB","Width","Frequency","Freq. density","Rel. frequency","Rel. freq. density"});frequencyTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);frequencyTable->verticalHeader()->hide();frequencyTable->setEditTriggers(QAbstractItemView::NoEditTriggers);frequencyTable->setSelectionMode(QAbstractItemView::NoSelection);frequencyTable->setMaximumHeight(155);frequencyTable->setMinimumHeight(105);rr->addWidget(frequencyTable);split->addWidget(right);split->setSizes({430,800});
- connect(color,&QPushButton::clicked,this,[&]{auto c=QColorDialog::getColor(plot->ink,this);if(c.isValid()){plot->ink=c;refresh();}});connect(grid,&QCheckBox::toggled,this,[&](bool b){plot->grid=b;refresh();});connect(type,&QComboBox::currentIndexChanged,this,[&]{autoSelect();refresh();});for(auto c:{xc,yc,zc})connect(c,&QComboBox::currentIndexChanged,this,[&]{refresh();});connect(bins,&QSpinBox::valueChanged,this,[&]{refresh();});connect(histMode,&QComboBox::currentIndexChanged,this,[&]{refresh();});connect(histBoundaries,&QCheckBox::toggled,this,[&]{refresh();});connect(histTableToggle,&QCheckBox::toggled,this,[&]{frequencyTable->setVisible(histTableToggle->isChecked()&&type->currentText()=="Histogram");});connect(title,&QLineEdit::textChanged,this,[&]{refresh();});connect(table,&QTableWidget::cellChanged,this,[&]{refresh();});statusBar()->showMessage("Open a CSV file or edit the sample dataset");populate({{"Hours","Marks","Group"},{"1","42","A"},{"2","55","B"},{"3","62","A"},{"4","75","B"},{"5","88","A"},{"6","91","B"}});
+ Studio(){
+  setWindowTitle("Dataviz Studio");
+  setWindowIcon(QIcon(":/dataviz/icon.svg"));
+  resize(1380,860);
+  setMinimumSize(1080,700);
+
+  auto root=new QWidget;
+  root->setObjectName("appRoot");
+  setCentralWidget(root);
+  auto outer=new QVBoxLayout(root);
+  outer->setContentsMargins(18,14,18,12);
+  outer->setSpacing(12);
+
+  auto masthead=new QHBoxLayout;
+  masthead->setSpacing(12);
+  auto logo=new QLabel;
+  logo->setFixedSize(46,46);
+  logo->setPixmap(QIcon(":/dataviz/icon.svg").pixmap(46,46));
+  masthead->addWidget(logo);
+  auto brandText=new QVBoxLayout;
+  brandText->setSpacing(0);
+  auto brandTitle=new QLabel("Dataviz Studio");
+  brandTitle->setObjectName("brandTitle");
+  auto brandSubtitle=new QLabel("Explore data. Understand patterns. Tell the story.");
+  brandSubtitle->setObjectName("brandSubtitle");
+  brandText->addWidget(brandTitle);
+  brandText->addWidget(brandSubtitle);
+  masthead->addLayout(brandText);
+  masthead->addStretch();
+  auto brandMeta=new QLabel("STATISTICAL WORKBENCH");
+  brandMeta->setObjectName("brandMeta");
+  masthead->addWidget(brandMeta);
+  outer->addLayout(masthead);
+
+  auto toolbar=new QHBoxLayout;
+  toolbar->setSpacing(7);
+  outer->addLayout(toolbar);
+  auto button=[&](QString name,auto fn){
+   auto b=new QPushButton(name);
+   b->setCursor(Qt::PointingHandCursor);
+   if(name=="Open CSV")b->setObjectName("primaryAction");
+   toolbar->addWidget(b);
+   connect(b,&QPushButton::clicked,this,fn);
+  };
+  button("Open CSV",[&]{auto f=QFileDialog::getOpenFileName(this,"Open dataset",{},"CSV (*.csv);;All files (*)");if(!f.isEmpty())load(f);});
+  button("Save CSV",[&]{save();});
+  button("Add row",[&]{table->insertRow(table->rowCount());});
+  button("Delete row",[&]{if(table->currentRow()>=0){table->removeRow(table->currentRow());refresh();}});
+  button("Open project",[&]{project(false);});
+  button("Save project",[&]{project(true);});
+  button("Export",[&]{exportPlot();});
+  button("Reset view",[&]{plot->zoom=1;plot->pan={};plot->update();});
+  button("Updates",[&]{checkUpdates(false);});
+  button("Theme",[&]{applyTheme(!qApp->property("dark").toBool());});
+  toolbar->addStretch();
+
+  auto split=new QSplitter;
+  split->setChildrenCollapsible(false);
+  split->setHandleWidth(8);
+  outer->addWidget(split,1);
+
+  auto left=new QWidget;
+  left->setObjectName("surfacePanel");
+  auto l=new QVBoxLayout(left);
+  l->setContentsMargins(16,16,16,16);
+  l->setSpacing(10);
+  auto datasetHeading=new QLabel("DATASET");
+  datasetHeading->setObjectName("sectionTitle");
+  l->addWidget(datasetHeading);
+  table=new QTableWidget;
+  table->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
+  table->verticalHeader()->hide();
+  table->setAlternatingRowColors(true);
+  table->setShowGrid(false);
+  l->addWidget(table,1);
+  summary=new QLabel;
+  summary->setObjectName("summaryText");
+  summary->setWordWrap(true);
+  summary->setMaximumHeight(100);
+  l->addWidget(summary);
+  split->addWidget(left);
+
+  auto right=new QWidget;
+  right->setObjectName("surfacePanel");
+  auto rr=new QVBoxLayout(right);
+  rr->setContentsMargins(16,16,16,16);
+  rr->setSpacing(10);
+  auto workspaceHeading=new QLabel("PLOT WORKSPACE");
+  workspaceHeading->setObjectName("sectionTitle");
+  rr->addWidget(workspaceHeading);
+
+  auto form=new QHBoxLayout;
+  form->setSpacing(8);
+  type=new QComboBox;
+  type->addItems({"Histogram","Count","KDE","Line","Scatter","Bar","Pie","Donut","Box","ECDF","Area","Step","Regression"});
+  type->addItems(dvstudio::names());
+  type->setMaxVisibleItems(12);
+  xc=new QComboBox;yc=new QComboBox;zc=new QComboBox;
+  bins=new QSpinBox;bins->setRange(1,200);bins->setValue(10);
+  type->setFixedWidth(175);xc->setFixedWidth(145);yc->setFixedWidth(145);zc->setFixedWidth(145);bins->setFixedWidth(72);
+  auto plotRole=new QLabel("Plot");plotRole->setFixedWidth(32);
+  xRole=new QLabel("X");xRole->setFixedWidth(34);
+  yRole=new QLabel("Y");yRole->setFixedWidth(34);
+  zRole=new QLabel("Group/Z");zRole->setFixedWidth(52);
+  binRole=new QLabel("Bins");binRole->setFixedWidth(30);
+  for(auto w:QList<QWidget*>{plotRole,type,xRole,xc,yRole,yc,zRole,zc,binRole,bins})form->addWidget(w);
+  form->addStretch(1);
+  rr->addLayout(form);
+
+  histOptionsPanel=new QWidget;
+  auto histOptions=new QHBoxLayout(histOptionsPanel);
+  histOptions->setContentsMargins(0,0,0,0);
+  histOptions->setSpacing(10);
+  histOptions->addWidget(new QLabel("Histogram mode"));
+  histMode=new QComboBox;
+  histMode->addItems({"Frequency","Frequency density","Relative frequency"});
+  histMode->setFixedWidth(190);
+  histOptions->addWidget(histMode);
+  histBoundaries=new QCheckBox("Show class boundaries");
+  histBoundaries->setChecked(true);
+  histOptions->addWidget(histBoundaries);
+  histTableToggle=new QCheckBox("Frequency table");
+  histTableToggle->setChecked(true);
+  histOptions->addWidget(histTableToggle);
+  classWidthInfo=new QLabel("Class width: automatic (range ÷ bins)");
+  histOptions->addWidget(classWidthInfo);
+  histOptions->addStretch(1);
+  rr->addWidget(histOptionsPanel);
+
+  compat=new QLabel;
+  compat->setObjectName("compatibility");
+  compat->setWordWrap(true);
+  rr->addWidget(compat);
+  auto props=new QHBoxLayout;
+  title=new QLineEdit;
+  title->setPlaceholderText("Custom plot title");
+  props->addWidget(title,1);
+  auto color=new QPushButton("Color");
+  props->addWidget(color);
+  auto grid=new QCheckBox("Grid");
+  gridControl=grid;
+  grid->setChecked(true);
+  props->addWidget(grid);
+  rr->addLayout(props);
+
+  plot=new Plot;
+  plot->setObjectName("plotSurface");
+  plot->setAttribute(Qt::WA_StyledBackground,true);
+  rr->addWidget(plot,1);
+
+  frequencyTable=new QTableWidget;
+  frequencyTable->setColumnCount(7);
+  frequencyTable->setHorizontalHeaderLabels({"Lower CB","Upper CB","Width","Frequency","Freq. density","Rel. frequency","Rel. freq. density"});
+  frequencyTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+  frequencyTable->verticalHeader()->hide();
+  frequencyTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+  frequencyTable->setSelectionMode(QAbstractItemView::NoSelection);
+  frequencyTable->setAlternatingRowColors(true);
+  frequencyTable->setShowGrid(false);
+  frequencyTable->setMaximumHeight(155);
+  frequencyTable->setMinimumHeight(105);
+  rr->addWidget(frequencyTable);
+  split->addWidget(right);
+  split->setSizes({390,950});
+
+  connect(color,&QPushButton::clicked,this,[&]{auto c=QColorDialog::getColor(plot->ink,this);if(c.isValid()){plot->ink=c;refresh();}});
+  connect(grid,&QCheckBox::toggled,this,[&](bool b){plot->grid=b;refresh();});
+  connect(type,&QComboBox::currentIndexChanged,this,[&]{autoSelect();refresh();});
+  for(auto c:{xc,yc,zc})connect(c,&QComboBox::currentIndexChanged,this,[&]{refresh();});
+  connect(bins,&QSpinBox::valueChanged,this,[&]{refresh();});
+  connect(histMode,&QComboBox::currentIndexChanged,this,[&]{refresh();});
+  connect(histBoundaries,&QCheckBox::toggled,this,[&]{refresh();});
+  connect(histTableToggle,&QCheckBox::toggled,this,[&]{frequencyTable->setVisible(histTableToggle->isChecked()&&type->currentText()=="Histogram");});
+  connect(title,&QLineEdit::textChanged,this,[&]{refresh();});
+  connect(table,&QTableWidget::cellChanged,this,[&]{refresh();});
+  statusBar()->showMessage("Open a CSV file or edit the sample dataset");
+  statusBar()->setSizeGripEnabled(false);
+  applyTheme(false);
+  populate({{"Hours","Marks","Group"},{"1","42","A"},{"2","55","B"},{"3","62","A"},{"4","75","B"},{"5","88","A"},{"6","91","B"}});
+ }
+ void applyTheme(bool dark){
+  qApp->setProperty("dark",dark);
+  qApp->setPalette(dvstudio::ui::palette(dark));
+  qApp->setStyleSheet(dvstudio::ui::styleSheet(dark));
+  if(plot)plot->update();
  }
  void populate(const DataLoader::Table& rows){if(rows.empty())return;loading=true;table->clear();table->setColumnCount(int(rows[0].size()));table->setRowCount(int(rows.size()-1));xc->clear();yc->clear();zc->clear();zc->addItem("None");for(int j=0;j<table->columnCount();++j){auto h=QString::fromStdString(rows[0][j]);table->setHorizontalHeaderItem(j,new QTableWidgetItem(h));xc->addItem(h);yc->addItem(h);zc->addItem(h);}for(int i=1;i<int(rows.size());++i)for(int j=0;j<table->columnCount()&&j<int(rows[i].size());++j)table->setItem(i-1,j,new QTableWidgetItem(QString::fromStdString(rows[i][j])));yc->setCurrentIndex(std::min(1,yc->count()-1));zc->setCurrentIndex(0);loading=false;autoSelect();refresh();}
  void load(QString f){try{populate(DataLoader::loadCSV(f.toStdString()));}catch(const std::exception&e){QMessageBox::warning(this,"Import",e.what());}}
@@ -128,4 +373,4 @@ public:
  void save(){auto f=QFileDialog::getSaveFileName(this,"Save CSV",{},"CSV (*.csv)");if(f.isEmpty())return;QFile file(f);if(!file.open(QIODevice::WriteOnly))return;auto quote=[](QString s){s.replace("\"","\"\"");return "\""+s+"\"";};for(int i=-1;i<table->rowCount();++i){QStringList row;for(int j=0;j<table->columnCount();++j)row<<quote(i<0?table->horizontalHeaderItem(j)->text():cell(i,j));file.write((row.join(",")+"\n").toUtf8());}}
  void exportPlot(){if(!plot->warning.isEmpty()){QMessageBox::information(this,"Plot unavailable",plot->warning);return;}auto f=QFileDialog::getSaveFileName(this,"Export plot",{},"PNG (*.png);;PDF (*.pdf);;SVG (*.svg)");if(f.isEmpty())return;if(f.endsWith(".pdf",Qt::CaseInsensitive)){QPdfWriter w(f);w.setResolution(144);QPainter p(&w);plot->draw(p,QRectF(0,0,w.width(),w.height()));}else if(f.endsWith(".svg",Qt::CaseInsensitive)){QSvgGenerator g;g.setFileName(f);g.setSize(QSize(1600,1000));g.setViewBox(QRect(0,0,1600,1000));QPainter p(&g);plot->draw(p,QRectF(0,0,1600,1000));}else{QImage img(1600,1000,QImage::Format_ARGB32);QPainter p(&img);plot->draw(p,img.rect());p.end();img.save(f);}}
 };
-int main(int argc,char**argv){QApplication app(argc,argv);if(app.arguments().contains("--smoke-test")){dvstudio::Dataset sales;sales.headers={"Month","Sales"};sales.rows={{"Jan","120"},{"Feb","145"},{"Dec","290"}};sales.x=0;sales.y=1;sales.z=-1;auto hist=dvstudio::choose(sales,"Histogram");if(hist.x!=1||!dvstudio::requirement(hist,"Histogram").isEmpty()||!dvstudio::requirement(sales,"Line").isEmpty()||dvstudio::requirement(sales,"Bubble").isEmpty()||dvstudio::requirement(sales,"Confidence interval").isEmpty()||dvstudio::normalized(sales,"Line").rows[2][0]!="12")return 2;dvstudio::Dataset d;d.headers={"X","Y","Z"};d.rows={{"1","2","3"},{"2","4","5"},{"3","5","6"},{"4","8","7"}};for(auto k:dvstudio::names()){QImage img(800,600,QImage::Format_ARGB32);img.fill(Qt::white);QPainter painter(&img);dvstudio::draw(painter,img.rect(),k,d,QColor("#168bc5"),10,k);painter.end();}return 0;}app.setStyle("Fusion");app.setFont(QFont("Arial",10));app.setStyleSheet("QPushButton{padding:6px 10px;border:1px solid #b5c4d4;border-radius:5px} QPushButton:hover{background:#d8efff;border-color:#38a5d9} QComboBox,QSpinBox,QLineEdit{padding:4px} QHeaderView::section{padding:5px}");Studio w;w.show();QTimer::singleShot(2000,&w,[&w]{w.checkUpdates(true);});return app.exec();}
+int main(int argc,char**argv){QApplication app(argc,argv);if(app.arguments().contains("--smoke-test")){if(QIcon(":/dataviz/icon.svg").pixmap(64,64).isNull())return 3;if(!dvstudio::ui::styleSheet(false).contains("surfacePanel")||!dvstudio::ui::styleSheet(true).contains("#0b1220"))return 4;dvstudio::Dataset sales;sales.headers={"Month","Sales"};sales.rows={{"Jan","120"},{"Feb","145"},{"Dec","290"}};sales.x=0;sales.y=1;sales.z=-1;auto hist=dvstudio::choose(sales,"Histogram");if(hist.x!=1||!dvstudio::requirement(hist,"Histogram").isEmpty()||!dvstudio::requirement(sales,"Line").isEmpty()||dvstudio::requirement(sales,"Bubble").isEmpty()||dvstudio::requirement(sales,"Confidence interval").isEmpty()||dvstudio::normalized(sales,"Line").rows[2][0]!="12")return 2;dvstudio::Dataset d;d.headers={"X","Y","Z"};d.rows={{"1","2","3"},{"2","4","5"},{"3","5","6"},{"4","8","7"}};for(auto k:dvstudio::names()){QImage img(800,600,QImage::Format_ARGB32);img.fill(Qt::white);QPainter painter(&img);dvstudio::draw(painter,img.rect(),k,d,QColor("#168bc5"),10,k);painter.end();}return 0;}app.setStyle("Fusion");app.setFont(QFont("Segoe UI",10));app.setWindowIcon(QIcon(":/dataviz/icon.svg"));Studio w;w.show();QTimer::singleShot(2000,&w,[&w]{w.checkUpdates(true);});return app.exec();}
