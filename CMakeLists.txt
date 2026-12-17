@@ -68,7 +68,27 @@ add_dataviz_test(test_extended)
 option(DATAVIZ_STUDIO "Build Qt desktop studio" OFF)
 if(DATAVIZ_STUDIO)
   find_package(Qt6 REQUIRED COMPONENTS Widgets Svg)
-  add_executable(dataviz_studio WIN32 app/main.cpp)
+  set(DATAVIZ_STUDIO_SOURCES app/main.cpp)
+  if(WIN32)
+    add_executable(dataviz_icon_builder EXCLUDE_FROM_ALL tools/build_icon.cpp)
+    target_link_libraries(dataviz_icon_builder PRIVATE Qt6::Gui Qt6::Svg)
+    set(DATAVIZ_ICON_FILE "${CMAKE_CURRENT_BINARY_DIR}/resources/dataviz.ico")
+    add_custom_command(
+      OUTPUT "${DATAVIZ_ICON_FILE}"
+      COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/resources"
+      COMMAND $<TARGET_FILE:dataviz_icon_builder> "${CMAKE_CURRENT_SOURCE_DIR}/resources/dataviz.svg" "${DATAVIZ_ICON_FILE}"
+      DEPENDS dataviz_icon_builder resources/dataviz.svg
+      VERBATIM
+    )
+    add_custom_target(dataviz_icon_resource DEPENDS "${DATAVIZ_ICON_FILE}")
+    set(DATAVIZ_RC_FILE "${CMAKE_CURRENT_BINARY_DIR}/dataviz.rc")
+    file(WRITE "${DATAVIZ_RC_FILE}" "101 ICON \"${DATAVIZ_ICON_FILE}\"\n")
+    list(APPEND DATAVIZ_STUDIO_SOURCES "${DATAVIZ_RC_FILE}")
+  endif()
+  add_executable(dataviz_studio WIN32 ${DATAVIZ_STUDIO_SOURCES})
+  if(WIN32)
+    add_dependencies(dataviz_studio dataviz_icon_resource)
+  endif()
   set_target_properties(dataviz_studio PROPERTIES OUTPUT_NAME Dataviz)
   set_target_properties(dataviz_studio PROPERTIES AUTORCC ON)
   target_sources(dataviz_studio PRIVATE resources/dataviz.qrc)
