@@ -220,103 +220,130 @@ std::string Renderer::renderCountPlot(
 
 // Converts histogram bins into an SVG histogram.
 std::string Renderer::renderHistogram(
-    const std::vector<HistogramBin>& bins, // Previously calculated histogram bins
-    int width,                             // SVG width
-    int height,                            // SVG height
-    const std::string& title,              // Graph title
-    const Annotation& annotations,         // Optional annotations
-    const std::string& xLabel,             // Horizontal axis label
-    const std::string& yLabel              // Vertical axis label
+    const std::vector<HistogramBin>& bins,
+    int width,
+    int height,
+    const std::string& title,
+    const Annotation& annotations,
+    const std::string& xLabel,
+    const std::string& yLabel,
+    HistogramMode mode,
+    bool showClassBoundaries
 ) {
-    if (bins.empty()) { // Rejects an empty collection of bins
+    if (bins.empty()) {
         throw std::invalid_argument("Cannot render an empty histogram.");
     }
-    if (width <= 0 || height <= 0) { // Rejects invalid SVG dimensions
+    if (width <= 0 || height <= 0) {
         throw std::invalid_argument("Renderer width and height must be positive.");
     }
 
-    std::size_t maxCount = 1; // Ensures the vertical axis has a nonzero range
-    for (const auto& bin : bins) { // Visits every histogram bin
-        maxCount = std::max(maxCount, bin.count()); // Finds the maximum frequency
+    const double minEdge = bins.front().lower();
+    const double maxEdge = bins.back().upper();
+    if (!(maxEdge > minEdge) || !std::isfinite(maxEdge - minEdge)) {
+        throw std::invalid_argument("Histogram class boundaries must span a finite positive range.");
     }
 
-    // Calculates the drawing boundaries.
+    double maxHeight = 0.0;
+    for (const auto& bin : bins) {
+        if (!(bin.upper() > bin.lower()) || !std::isfinite(bin.lower()) || !std::isfinite(bin.upper())) {
+            throw std::invalid_argument("Histogram bins must have finite positive class widths.");
+        }
+        maxHeight = std::max(maxHeight, bin.height(mode));
+    }
+    if (!(maxHeight > 0.0)) maxHeight = 1.0;
+
     const double plotLeft = LEFT;
     const double plotRight = width - RIGHT;
     const double plotTop = TOP;
     const double plotBottom = height - BOTTOM;
+    Axis yAxis(0.0, maxHeight, plotBottom, plotTop);
+    const double availableWidth = plotRight - plotLeft;
+    const double range = maxEdge - minEdge;
+    auto xPosition = [&](double value) {
+        return plotLeft + (value - minEdge) / range * availableWidth;
+    };
+    auto format = [](double value) {
+        std::ostringstream out;
+        out << std::setprecision(6) << value;
+        return out.str();
+    };
 
-    // Maps histogram frequencies to vertical SVG coordinates.
-    Axis yAxis(0.0, static_cast<double>(maxCount), plotBottom, plotTop);
-
-    const double availableWidth = plotRight - plotLeft; // Horizontal drawing space
-    const double barWidth = availableWidth / static_cast<double>(bins.size());
-    // Divides the horizontal space equally among the bins.
-
-    std::ostringstream svg; // Creates the SVG output stream
-    svg << svgStart(width, height); // Adds opening SVG markup
-
-    // Draws the histogram title.
+    std::ostringstream svg;
+    svg << svgStart(width, height);
     svg << "<text x=\"" << width / 2
         << "\" y=\"30\" text-anchor=\"middle\" font-size=\"22\""
         << " font-family=\"sans-serif\">"
         << escapeXML(title) << "</text>\n";
-
-    // Draws the horizontal axis line.
     svg << "<line x1=\"" << plotLeft << "\" y1=\"" << plotBottom
         << "\" x2=\"" << plotRight << "\" y2=\"" << plotBottom
         << "\" stroke=\"black\"/>\n";
-
-    // Draws the vertical axis line.
     svg << "<line x1=\"" << plotLeft << "\" y1=\"" << plotTop
         << "\" x2=\"" << plotLeft << "\" y2=\"" << plotBottom
         << "\" stroke=\"black\"/>\n";
 
-    // Draws each histogram bin as a rectangular bar.
+    // Actual class boundaries determine each bar's horizontal position and width.
     for (std::size_t i = 0; i < bins.size(); ++i) {
-        const auto& bin = bins[i]; // Retrieves the current histogram bin
-        const double x = plotLeft + i * barWidth; // Calculates bar position
-        const double y = yAxis.scale(static_cast<double>(bin.count()));
-        // Converts the bin frequency to a vertical coordinate.
-
-        // Draws the bar; the white stroke separates neighboring bins.
-        svg << "<rect x=\"" << x << "\" y=\"" << y
-            << "\" width=\"" << barWidth
-            << "\" height=\"" << (plotBottom - y)
-            << "\" fill=\"seagreen\" stroke=\"white\"/>\n";
-
-    }
-    // Label actual edges, including the final upper edge; limit density.
-    const auto stride = std::max<std::size_t>(1, static_cast<std::size_t>(std::ceil(55.0/barWidth)));
-    for(std::size_t i=0;i<=bins.size();++i){
-        if(i!=bins.size() && (i%stride!=0 || (i>0 && bins.size()-i<stride))) continue;
-        if(bins.size()==1 && i==1 && bins.front().lower()==bins.front().upper()) continue;
-        const double edge=i==bins.size()?bins.back().upper():bins[i].lower();
-        std::ostringstream label; label << std::setprecision(6) << edge;
-        svg << "<text x=\"" << plotLeft+i*barWidth << "\" y=\"" << plotBottom+18
-            << "\" text-anchor=\"middle\" font-size=\"10\" font-family=\"sans-serif\">"
-            << label.str() << "</text>\n";
+        const auto& bin = bins[i];
+        const double x1 = xPosition(bin.lower());
+        const double x2 = xPosition(bin.upper());
+        const double barHeight = bin.height(mode);
+        const double y = yAxis.scale(barHeight);
+        std::ostringstream details;
+        details << "Class [" << format(bin.lower()) << ", " << format(bin.upper())
+                << (i + 1 == bins.size() ? "]" : ")")
+                << " | Width: " << format(bin.width())
+                << " | Frequency: " << bin.count()
+                << " | Frequency density: " << format(bin.frequencyDensity())
+                << " | Relative frequency: " << format(bin.relativeFrequency())
+                << " | Relative frequency density: " << format(bin.relativeFrequencyDensity());
+        svg << "<rect x=\"" << x1 << "\" y=\"" << y
+            << "\" width=\"" << (x2 - x1) << "\" height=\"" << (plotBottom - y)
+            << "\" fill=\"seagreen\" stroke=\"white\"><title>"
+            << escapeXML(details.str()) << "</title></rect>\n";
     }
 
-    // Displays numerical tick labels along the vertical axis.
-    for (std::size_t tick = 0, step = std::max<std::size_t>(1, (maxCount+4)/5); tick <= maxCount; tick += step) {
-        const double y = yAxis.scale(tick); // Calculates the tick position
+    if (showClassBoundaries) {
+        const double averageBinWidth = availableWidth / static_cast<double>(bins.size());
+        const auto stride = std::max<std::size_t>(
+            1, static_cast<std::size_t>(std::ceil(55.0 / averageBinWidth)));
+        for (std::size_t i = 0; i <= bins.size(); ++i) {
+            if (i != bins.size() && i % stride != 0 && bins.size() - i >= stride) continue;
+            const double edge = i == bins.size() ? bins.back().upper() : bins[i].lower();
+            svg << "<text x=\"" << xPosition(edge) << "\" y=\"" << plotBottom + 18
+                << "\" text-anchor=\"middle\" font-size=\"10\""
+                << " font-family=\"sans-serif\">" << format(edge) << "</text>\n";
+        }
+    }
 
-        svg << "<text x=\"" << (plotLeft - 10) << "\" y=\"" << (y + 4)
+    // Frequency uses integer ticks; density axes retain fractional tick values.
+    std::vector<double> yTicks;
+    if (mode == HistogramMode::Frequency) {
+        const auto maxCount = static_cast<std::size_t>(std::ceil(maxHeight));
+        const auto step = std::max<std::size_t>(1, (maxCount + 4) / 5);
+        for (std::size_t tick = 0; tick <= maxCount; tick += step) {
+            yTicks.push_back(static_cast<double>(tick));
+        }
+        if (yTicks.empty() || yTicks.back() < maxHeight) yTicks.push_back(maxHeight);
+    } else {
+        for (int tick = 0; tick <= 5; ++tick) {
+            yTicks.push_back(maxHeight * static_cast<double>(tick) / 5.0);
+        }
+    }
+    for (double value : yTicks) {
+        const double y = yAxis.scale(value);
+        svg << "<line x1=\"" << plotLeft - 5 << "\" y1=\"" << y
+            << "\" x2=\"" << plotLeft << "\" y2=\"" << y
+            << "\" stroke=\"black\"/>\n";
+        svg << "<text x=\"" << plotLeft - 10 << "\" y=\"" << y + 4
             << "\" text-anchor=\"end\" font-size=\"11\""
-            << " font-family=\"sans-serif\">"
-            << number(tick, 0) << "</text>\n"; // Formats to one decimal place
+            << " font-family=\"sans-serif\">" << format(value) << "</text>\n";
     }
 
-    // Draws the supplied annotations.
     for (const auto& note : annotations.getItems()) {
         svg << "<text x=\"" << note.x << "\" y=\"" << note.y
-            << "\" font-size=\"13\" font-family=\"sans-serif\""
-            << " fill=\"darkred\">"
+            << "\" font-size=\"13\" font-family=\"sans-serif\" fill=\"darkred\">"
             << escapeXML(note.text) << "</text>\n";
     }
-
-    // Adds axis labels and finishes the SVG document.
     svg << axisLabels(width, height, escapeXML(xLabel), escapeXML(yLabel));
     svg << svgEnd();
     return svg.str();

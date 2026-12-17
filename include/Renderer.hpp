@@ -35,7 +35,9 @@ public: // Functions accessible to other modules
         const std::string& title = "Histogram", // Graph title
         const Annotation& annotations = Annotation(), // Optional annotations
         const std::string& xLabel = "Value",    // Horizontal axis label
-        const std::string& yLabel = "Frequency" // Vertical axis label
+        const std::string& yLabel = "Frequency", // Vertical axis label
+        HistogramMode mode = HistogramMode::Frequency,
+        bool showClassBoundaries = true
     );
 
     // Generates an SVG density curve from KDE points.

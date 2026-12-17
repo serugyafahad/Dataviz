@@ -1,49 +1,80 @@
-#include "Histogram.hpp" // Provides the histogram API and bin type.
+#include "Histogram.hpp"
 
-#include <cassert> // Checks expected bin values and errors.
-#include <iostream> // Prints the test result.
-#include <limits> // Supplies NaN and infinity test values.
-#include <stdexcept> // Identifies invalid-input exceptions.
-#include <type_traits> // Checks HistogramBin assignment properties.
+#include <cassert>
+#include <cmath>
+#include <iostream>
+#include <limits>
+#include <stdexcept>
+#include <type_traits>
 
-// Exercises bin construction, value counting, and invalid-input handling.
-int main() { // Starts the histogram test program.
-    static_assert(!std::is_copy_assignable_v<HistogramBin>); // Confirms bins cannot be copy-assigned.
-    static_assert(!std::is_move_assignable_v<HistogramBin>); // Confirms bins cannot be move-assigned.
+int main() {
+    static_assert(!std::is_copy_assignable_v<HistogramBin>);
+    static_assert(!std::is_move_assignable_v<HistogramBin>);
 
-    // Values are counted in two equal-width bins.
-    auto bins = Histogram::build({1, 2, 3, 4}, 2); // Builds two bins for four observations.
-    assert(bins.size() == 2); // Verifies the requested number of bins was created.
-    assert(bins[0].count() == 2 && bins[1].count() == 2); // Verifies each bin contains two observations.
-    assert(bins[0].lower() == 1 && bins[0].upper() == 2.5); // Verifies the first bin's boundaries.
+    auto bins = Histogram::build({1, 2, 3, 4}, 2);
+    assert(bins.size() == 2);
+    assert(bins[0].count() == 2 && bins[1].count() == 2);
+    assert(bins[0].lower() == 1 && bins[0].upper() == 2.5);
+    assert(bins[1].lower() == 2.5 && bins[1].upper() == 4);
+    assert(std::abs(bins[0].width() - 1.5) < 1e-12);
+    assert(bins[0].sampleSize() == 4);
 
-    // A constant dataset produces one bin containing every value.
-    auto same = Histogram::build({5, 5, 5}, 4); // Builds a histogram from identical values.
-    assert(same.size() == 1 && same[0].count() == 3); // Verifies one bin contains all observations.
-    assert(same[0].lower() == 5 && same[0].upper() == 5); // Verifies the constant bin has zero width.
+    // Validate all supported histogram calculations.
+    assert(bins[0].height(HistogramMode::Frequency) == 2.0);
+    assert(std::abs(bins[0].frequencyDensity() - (2.0 / 1.5)) < 1e-12);
+    assert(std::abs(bins[0].relativeFrequency() - 0.5) < 1e-12);
+    assert(std::abs(bins[0].relativeFrequencyDensity() - (0.5 / 1.5)) < 1e-12);
+    assert(std::abs(bins[0].height(HistogramMode::FrequencyDensity) - bins[0].frequencyDensity()) < 1e-12);
+    assert(std::abs(bins[0].height(HistogramMode::RelativeFrequency) - bins[0].relativeFrequencyDensity()) < 1e-12);
 
-    // A zero bin count is rejected.
-    bool threw = false; // Tracks whether invalid input raised an exception.
-    try { Histogram::build({1, 2}, 0); } // Attempts to build with no bins.
-    catch (const std::invalid_argument&) { threw = true; } // Records the expected validation error.
-    assert(threw); // Confirms zero bins were rejected.
+    // Automatic class width, empty bins and final upper-boundary inclusion.
+    auto sparse = Histogram::build({1, 2, 3, 4, 5, 6}, 10);
+    assert(sparse.size() == 10);
+    assert(sparse.front().lower() == 1 && sparse.back().upper() == 6);
+    assert(sparse.front().count() == 1 && sparse.back().count() == 1);
+    bool hasEmptyClass = false;
+    std::size_t total = 0;
+    double relativeTotal = 0.0;
+    for (const auto& bin : sparse) {
+        hasEmptyClass = hasEmptyClass || bin.count() == 0;
+        total += bin.count();
+        relativeTotal += bin.relativeFrequency();
+        assert(std::abs(bin.width() - 0.5) < 1e-12);
+        assert(std::abs(bin.width() * bin.frequencyDensity() - double(bin.count())) < 1e-12);
+        assert(std::abs(bin.width() * bin.relativeFrequencyDensity() - bin.relativeFrequency()) < 1e-12);
+    }
+    assert(hasEmptyClass && total == 6);
+    assert(std::abs(relativeTotal - 1.0) < 1e-12);
 
-    // Reject NaN and both signs of infinity before calculating bins.
-    threw = false; // Resets the exception flag for the NaN case.
-    try { Histogram::build({1, std::numeric_limits<double>::quiet_NaN()}, 2); } // Supplies a NaN observation.
-    catch (const std::invalid_argument&) { threw = true; } // Records rejection of NaN.
-    assert(threw); // Confirms NaN was rejected.
+    // Constant observations get a nonzero class width so density is defined.
+    auto same = Histogram::build({5, 5, 5}, 4);
+    assert(same.size() == 1 && same[0].count() == 3);
+    assert(same[0].lower() < 5 && same[0].upper() > 5);
+    assert(std::abs(same[0].width() - 1.0) < 1e-12);
+    assert(std::abs(same[0].frequencyDensity() - 3.0) < 1e-12);
+    assert(std::abs(same[0].relativeFrequencyDensity() - 1.0) < 1e-12);
 
-    threw = false; // Resets the exception flag for positive infinity.
-    try { Histogram::build({1, std::numeric_limits<double>::infinity()}, 2); } // Supplies positive infinity.
-    catch (const std::invalid_argument&) { threw = true; } // Records rejection of positive infinity.
-    assert(threw); // Confirms positive infinity was rejected.
+    bool threw = false;
+    try { Histogram::build({}, 2); }
+    catch (const std::invalid_argument&) { threw = true; }
+    assert(threw);
+    threw = false;
+    try { Histogram::build({1, 2}, 0); }
+    catch (const std::invalid_argument&) { threw = true; }
+    assert(threw);
+    threw = false;
+    try { Histogram::build({1, std::numeric_limits<double>::quiet_NaN()}, 2); }
+    catch (const std::invalid_argument&) { threw = true; }
+    assert(threw);
+    threw = false;
+    try { Histogram::build({1, std::numeric_limits<double>::infinity()}, 2); }
+    catch (const std::invalid_argument&) { threw = true; }
+    assert(threw);
+    threw = false;
+    try { Histogram::build({1, -std::numeric_limits<double>::infinity()}, 2); }
+    catch (const std::invalid_argument&) { threw = true; }
+    assert(threw);
 
-    threw = false; // Resets the exception flag for negative infinity.
-    try { Histogram::build({1, -std::numeric_limits<double>::infinity()}, 2); } // Supplies negative infinity.
-    catch (const std::invalid_argument&) { threw = true; } // Records rejection of negative infinity.
-    assert(threw); // Confirms negative infinity was rejected.
-
-    std::cout << "Histogram tests passed.\n"; // Prints confirmation after all assertions pass.
-    return 0; // Signals that every histogram test completed successfully.
-} // Ends the histogram test program.
+    std::cout << "Histogram tests passed.\n";
+    return 0;
+}

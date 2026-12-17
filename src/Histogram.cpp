@@ -1,68 +1,112 @@
-#include "Histogram.hpp" // Declares Histogram and HistogramBin.
+#include "Histogram.hpp"
 
-#include <algorithm> // Finds the data range.
-#include <cmath> // Checks whether values are finite.
-#include <stdexcept> // Reports invalid histogram input.
+#include <algorithm>
+#include <cmath>
+#include <iterator>
+#include <limits>
+#include <stdexcept>
+#include <vector>
 
-// Implements histogram bin construction and value counting.
+double HistogramBin::frequencyDensity() const noexcept {
+    const double classWidth = width();
+    return classWidth > 0.0 ? static_cast<double>(count_) / classWidth : 0.0;
+}
 
-// Validates the input, creates equally sized bins across its range, and
-// counts the values assigned to each bin.
-std::vector<HistogramBin> Histogram::build( // Defines the histogram-construction operation.
-    const std::vector<double>& data, // Receives the values to place into bins.
-    std::size_t binCount // Receives the requested number of bins.
-) { // Begins histogram construction.
-    if (data.empty()) { // Rejects a dataset with no observations.
-        throw std::invalid_argument("Histogram requires at least one data value."); // Reports missing data.
-    } // Ends the empty-input check.
+double HistogramBin::relativeFrequency() const noexcept {
+    return sampleSize_ > 0
+        ? static_cast<double>(count_) / static_cast<double>(sampleSize_)
+        : 0.0;
+}
 
-    if (binCount == 0) { // Rejects a request that cannot create any bins.
-        throw std::invalid_argument("Histogram bin count must be greater than zero."); // Reports invalid bin count.
-    } // Ends the bin-count check.
+double HistogramBin::relativeFrequencyDensity() const noexcept {
+    const double classWidth = width();
+    return classWidth > 0.0 ? relativeFrequency() / classWidth : 0.0;
+}
 
-    // Non-finite values make range and bin-index calculations unreliable.
-    for (double value : data) { // Checks every observation before range calculations.
-        if (!std::isfinite(value)) { // Detects NaN and positive or negative infinity.
-            throw std::invalid_argument("Histogram values must be finite."); // Rejects a non-finite observation.
-        } // Ends the finite-value check.
-    } // Ends validation of all observations.
+double HistogramBin::height(HistogramMode mode) const noexcept {
+    switch (mode) {
+        case HistogramMode::Frequency:
+            return static_cast<double>(count_);
+        case HistogramMode::FrequencyDensity:
+            return frequencyDensity();
+        case HistogramMode::RelativeFrequency:
+            return relativeFrequencyDensity();
+    }
+    return static_cast<double>(count_);
+}
 
-    double minValue = *std::min_element(data.begin(), data.end()); // Finds the smallest observation.
-    double maxValue = *std::max_element(data.begin(), data.end()); // Finds the largest observation.
+std::vector<HistogramBin> Histogram::build(
+    const std::vector<double>& data,
+    std::size_t binCount
+) {
+    if (data.empty()) {
+        throw std::invalid_argument("Histogram requires at least one data value.");
+    }
+    if (binCount == 0) {
+        throw std::invalid_argument("Histogram bin count must be greater than zero.");
+    }
+    for (double value : data) {
+        if (!std::isfinite(value)) {
+            throw std::invalid_argument("Histogram values must be finite.");
+        }
+    }
 
-    if (minValue == maxValue) { // Handles data whose observations are all identical.
-        std::vector<HistogramBin> bins; // Creates the result collection.
-        bins.push_back(HistogramBin(minValue, maxValue, data.size())); // Places every observation in one zero-width bin.
-        return bins; // Returns the single populated bin.
-    } // Ends the constant-data case.
+    const auto bounds = std::minmax_element(data.begin(), data.end());
+    const double minValue = *bounds.first;
+    const double maxValue = *bounds.second;
 
-    double binWidth = (maxValue - minValue) / static_cast<double>(binCount); // Computes the equal interval width.
+    // Constant samples still need a finite, nonzero width for density modes.
+    if (minValue == maxValue) {
+        double lower = minValue - 0.5;
+        double upper = maxValue + 0.5;
+        if (!std::isfinite(lower)) lower = minValue;
+        if (!std::isfinite(upper)) upper = maxValue;
+        if (!(upper > lower)) {
+            lower = std::nextafter(minValue, -std::numeric_limits<double>::infinity());
+            upper = std::nextafter(maxValue, std::numeric_limits<double>::infinity());
+        }
+        if (!(upper > lower) || !std::isfinite(upper - lower)) {
+            throw std::invalid_argument("Cannot create a finite-width class for this constant value.");
+        }
+        return {HistogramBin(lower, upper, data.size(), data.size())};
+    }
 
-    std::vector<HistogramBin> bins; // Creates the collection that will hold each bin.
-    bins.reserve(binCount); // Allocates space for the requested number of bins.
+    const double range = maxValue - minValue;
+    if (!std::isfinite(range)) {
+        throw std::invalid_argument("Histogram data range is too large to calculate safely.");
+    }
+    const double classWidth = range / static_cast<double>(binCount);
+    if (!(classWidth > 0.0) || !std::isfinite(classWidth)) {
+        throw std::invalid_argument("Automatic histogram class width is not representable.");
+    }
 
-    for (std::size_t i = 0; i < binCount; ++i) { // Creates each interval from left to right.
-        double lower = minValue + static_cast<double>(i) * binWidth; // Calculates this interval's lower edge.
-        double upper = (i == binCount - 1) // Checks whether this is the final interval.
-            ? maxValue // Uses the data maximum as the last upper edge.
-            : minValue + static_cast<double>(i + 1) * binWidth; // Otherwise calculates the next interval boundary.
+    // Interior boundaries are generated once to keep adjacent classes exact.
+    // Classes are [lower, upper), except the final class, which includes max.
+    std::vector<double> edges(binCount + 1);
+    edges.front() = minValue;
+    edges.back() = maxValue;
+    for (std::size_t i = 1; i < binCount; ++i) {
+        edges[i] = minValue + static_cast<double>(i) * classWidth;
+        if (!(edges[i] > edges[i - 1]) || !(edges[i] < maxValue)) {
+            throw std::invalid_argument("Requested bin count is too large for the data precision.");
+        }
+    }
 
-        bins.push_back(HistogramBin(lower, upper, 0)); // Adds the new empty bin.
-    } // Ends bin creation.
+    std::vector<HistogramBin> bins;
+    bins.reserve(binCount);
+    for (std::size_t i = 0; i < binCount; ++i) {
+        bins.push_back(HistogramBin(edges[i], edges[i + 1], 0, data.size()));
+    }
 
-    // A value on the final boundary must still count in the last bin.
-    for (double value : data) { // Assigns each observation to a bin.
-        std::size_t index = static_cast<std::size_t>( // Converts the range position to a bin index.
-            (value - minValue) / binWidth // Measures how many bin widths separate value from the minimum.
-        ); // Completes the bin-index calculation.
+    for (double value : data) {
+        std::size_t index = binCount - 1;
+        if (value < maxValue) {
+            const auto edge = std::upper_bound(edges.begin() + 1, edges.end() - 1, value);
+            index = static_cast<std::size_t>(std::distance(edges.begin() + 1, edge));
+            if (index >= binCount) index = binCount - 1;
+        }
+        ++bins[index].count_;
+    }
 
-        if (index >= binCount) { // Handles values at the maximum boundary.
-            index = binCount - 1; // Places the boundary value in the final bin.
-        } // Ends the upper-bound correction.
-
-        // Histogram is a friend of HistogramBin, so it can update the private count.
-        ++bins[index].count_; // Adds this observation to its selected bin's frequency.
-    } // Ends observation counting.
-
-    return bins; // Returns the completed bins to the caller.
-} // Ends Histogram::build.
+    return bins;
+}

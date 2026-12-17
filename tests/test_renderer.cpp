@@ -54,6 +54,23 @@ int main() { // Entry point of the Renderer test program
 
     assert(histogramSvg.find(">4</text>") != std::string::npos);
     assert(histogramSvg.find(">0.4</text>") == std::string::npos);
+
+    const auto densitySvg = Renderer::renderHistogram(
+        bins, 800, 500, "Frequency density", Annotation(), "Value",
+        "Frequency density", HistogramMode::FrequencyDensity, true);
+    assert(densitySvg.find("Frequency density") != std::string::npos);
+    assert(densitySvg.find("<title>Class [") != std::string::npos);
+
+    const auto relativeSvg = Renderer::renderHistogram(
+        bins, 800, 500, "Relative frequency", Annotation(), "Value",
+        "Relative frequency density", HistogramMode::RelativeFrequency, true);
+    assert(relativeSvg.find("Relative frequency density") != std::string::npos);
+
+    const auto hiddenBoundariesSvg = Renderer::renderHistogram(
+        bins, 800, 500, "No boundary labels", Annotation(), "Value",
+        "Frequency", HistogramMode::Frequency, false);
+    assert(hiddenBoundariesSvg.find("font-size=\"10\"") == std::string::npos);
+
     auto zeros = Histogram::build({0,0,0,42,88,91},10);
     assert(zeros.front().count()==3);
     // Estimates KDE density values from three numerical observations.
