@@ -37,8 +37,32 @@ jobs:
           Copy-Item build/Release/Dataviz.exe dist/
           windeployqt --release --no-translations dist/Dataviz.exe
           Copy-Item LICENSE dist/
+          Copy-Item scripts/Update-Dataviz.ps1 dist/
+          Set-Content -Path dist/build-info.txt -Value "${{ github.run_number }}" -Encoding ascii
           Copy-Item data/input dist/data -Recurse
       - uses: actions/upload-artifact@v4
         with:
           name: Dataviz-Windows
           path: dist/
+
+  publish:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [core, windows]
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Dataviz-Windows
+          path: package
+      - shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          Compress-Archive -Path package/* -DestinationPath Dataviz-Windows.zip
+          (Get-FileHash Dataviz-Windows.zip -Algorithm SHA256).Hash | Set-Content Dataviz-Windows.sha256 -Encoding ascii
+          $tag = "build-${{ github.run_number }}"
+          gh release create $tag Dataviz-Windows.zip Dataviz-Windows.sha256 --target "${{ github.sha }}" --title "Dataviz build ${{ github.run_number }}" --notes "Verified Windows build; extract the complete folder." --latest
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

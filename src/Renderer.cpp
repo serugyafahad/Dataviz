@@ -2,7 +2,8 @@
 
 #include "Axis.hpp" // Provides scaling and tick generation for graph axes
 
-#include <algorithm> // Provides std::min and std::max
+#include <algorithm>
+#include <cmath> // Provides std::min and std::max
 #include <iomanip>   // Provides std::fixed and std::setprecision
 #include <sstream>   // Provides std::ostringstream for building SVG strings
 #include <stdexcept> // Provides std::invalid_argument for input validation
@@ -164,25 +165,31 @@ std::string Renderer::renderCountPlot(
             << "\" width=\"" << barWidth << "\" height=\"" << barHeight
             << "\" fill=\"steelblue\"/>\n";
 
+        // Thin labels adapt to the available width; retain all bars.
+        const auto labelStep = std::max<std::size_t>(1, static_cast<std::size_t>(std::ceil(65.0 / slotWidth)));
+        if (index % labelStep == 0) {
         // Draws the category name below its bar.
         svg << "<text x=\"" << (x + barWidth / 2.0)
             << "\" y=\"" << (plotBottom + 20)
             << "\" text-anchor=\"middle\" font-size=\"12\""
             << " font-family=\"sans-serif\">"
-            << escapeXML(item.first) << "</text>\n";
+            << escapeXML(item.first.size()>18?item.first.substr(0,15)+"...":item.first) << "</text>\n";
+        }
 
+        if (slotWidth >= 28) {
         // Draws the integer count just above the bar.
         svg << "<text x=\"" << (x + barWidth / 2.0)
             << "\" y=\"" << (y - 5)
             << "\" text-anchor=\"middle\" font-size=\"12\""
             << " font-family=\"sans-serif\">"
             << item.second << "</text>\n";
+        }
 
         ++index; // Moves to the next horizontal slot
     }
 
     // Generates and displays the vertical axis tick marks and labels.
-    for (double tick : yAxis.ticks()) {
+    for (std::size_t tick = 0, step = std::max<std::size_t>(1, (maxCount+4)/5); tick <= maxCount; tick += step) {
         const double y = yAxis.scale(tick); // Converts tick value to y coordinate
 
         // Draws a small tick line extending left of the vertical axis.
@@ -194,7 +201,7 @@ std::string Renderer::renderCountPlot(
         svg << "<text x=\"" << (plotLeft - 10) << "\" y=\"" << (y + 4)
             << "\" text-anchor=\"end\" font-size=\"11\""
             << " font-family=\"sans-serif\">"
-            << number(tick, 1) << "</text>\n";
+            << number(tick, 0) << "</text>\n";
     }
 
     // Adds any annotations supplied by the caller.
@@ -278,22 +285,27 @@ std::string Renderer::renderHistogram(
             << "\" height=\"" << (plotBottom - y)
             << "\" fill=\"seagreen\" stroke=\"white\"/>\n";
 
-        // Displays the lower boundary of the bin with one decimal place.
-        svg << "<text x=\"" << (x + barWidth / 2.0)
-            << "\" y=\"" << (plotBottom + 18)
-            << "\" text-anchor=\"middle\" font-size=\"10\""
-            << " font-family=\"sans-serif\">"
-            << number(bin.lower(), 1) << "</text>\n";
+    }
+    // Label actual edges, including the final upper edge; limit density.
+    const auto stride = std::max<std::size_t>(1, static_cast<std::size_t>(std::ceil(55.0/barWidth)));
+    for(std::size_t i=0;i<=bins.size();++i){
+        if(i!=bins.size() && (i%stride!=0 || (i>0 && bins.size()-i<stride))) continue;
+        if(bins.size()==1 && i==1 && bins.front().lower()==bins.front().upper()) continue;
+        const double edge=i==bins.size()?bins.back().upper():bins[i].lower();
+        std::ostringstream label; label << std::setprecision(6) << edge;
+        svg << "<text x=\"" << plotLeft+i*barWidth << "\" y=\"" << plotBottom+18
+            << "\" text-anchor=\"middle\" font-size=\"10\" font-family=\"sans-serif\">"
+            << label.str() << "</text>\n";
     }
 
     // Displays numerical tick labels along the vertical axis.
-    for (double tick : yAxis.ticks()) {
+    for (std::size_t tick = 0, step = std::max<std::size_t>(1, (maxCount+4)/5); tick <= maxCount; tick += step) {
         const double y = yAxis.scale(tick); // Calculates the tick position
 
         svg << "<text x=\"" << (plotLeft - 10) << "\" y=\"" << (y + 4)
             << "\" text-anchor=\"end\" font-size=\"11\""
             << " font-family=\"sans-serif\">"
-            << number(tick, 1) << "</text>\n"; // Formats to one decimal place
+            << number(tick, 0) << "</text>\n"; // Formats to one decimal place
     }
 
     // Draws the supplied annotations.

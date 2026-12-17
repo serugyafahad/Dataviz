@@ -52,6 +52,10 @@ int main() { // Entry point of the Renderer test program
     // Checks that the SVG contains the expected vertical axis label.
     assert(histogramSvg.find("Frequency") != std::string::npos);
 
+    assert(histogramSvg.find(">4</text>") != std::string::npos);
+    assert(histogramSvg.find(">0.4</text>") == std::string::npos);
+    auto zeros = Histogram::build({0,0,0,42,88,91},10);
+    assert(zeros.front().count()==3);
     // Estimates KDE density values from three numerical observations.
     // The second argument requests 10 evaluation points.
     const auto points = KDEPlot::estimate({1.0, 2.0, 3.0}, 10);
