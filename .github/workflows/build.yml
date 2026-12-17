@@ -58,6 +58,8 @@ jobs:
           $manifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $manifestPath -Encoding utf8
           (Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash.ToLowerInvariant() | Set-Content (Join-Path $root 'Dataviz-manifest.sha256') -Encoding ascii
           New-Item -ItemType Directory -Force release-assets | Out-Null
+          Compress-Archive -Path (Join-Path $root '*') -DestinationPath (Join-Path (Get-Location) 'Dataviz-Windows.zip') -CompressionLevel Optimal -Force
+          Move-Item -LiteralPath Dataviz-Windows.zip -Destination release-assets/
           Copy-Item $manifestPath release-assets/
           Copy-Item (Join-Path $root 'Dataviz-manifest.sha256') release-assets/
           foreach ($record in $records) {
