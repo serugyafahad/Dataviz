@@ -38,13 +38,48 @@ jobs:
           windeployqt --release --no-translations dist/Dataviz.exe
           Copy-Item LICENSE dist/
           Copy-Item scripts/Update-Dataviz.ps1 dist/
+          $tokens = $null
+          $parseErrors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path scripts/Update-Dataviz.ps1), [ref]$tokens, [ref]$parseErrors) | Out-Null
+          if ($parseErrors.Count -gt 0) { $parseErrors | ForEach-Object { Write-Error $_.Message }; throw "Updater PowerShell syntax validation failed." }
           Set-Content -Path dist/build-info.txt -Value "${{ github.run_number }}" -Encoding ascii
           Copy-Item data/input dist/data -Recurse
+          $root = (Resolve-Path dist).Path
+          $records = @()
+          $index = 0
+          Get-ChildItem -LiteralPath $root -Recurse -File | Sort-Object FullName | ForEach-Object {
+            $relative = $_.FullName.Substring($root.Length).TrimStart([IO.Path]::DirectorySeparatorChar)
+            $asset = "payload-{0:D4}.bin" -f $index
+            $records += [ordered]@{ path = ($relative -replace '\\', '/'); asset = $asset; size = $_.Length; sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() }
+            $index++
+          }
+          $manifest = [ordered]@{ schema = 1; version = [int]"${{ github.run_number }}"; files = $records }
+          $manifestPath = Join-Path $root 'Dataviz-manifest.json'
+          $manifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $manifestPath -Encoding utf8
+          (Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash.ToLowerInvariant() | Set-Content (Join-Path $root 'Dataviz-manifest.sha256') -Encoding ascii
+          New-Item -ItemType Directory -Force release-assets | Out-Null
+          Copy-Item $manifestPath release-assets/
+          Copy-Item (Join-Path $root 'Dataviz-manifest.sha256') release-assets/
+          foreach ($record in $records) {
+            $source = Join-Path $root ($record.path -replace '/', [IO.Path]::DirectorySeparatorChar)
+            Copy-Item -LiteralPath $source -Destination (Join-Path 'release-assets' $record.asset)
+          }
+          if ($records.Count -lt 3 -or @($records.path | Select-Object -Unique).Count -ne $records.Count -or @($records.asset | Select-Object -Unique).Count -ne $records.Count) {
+            throw "Update manifest has missing files or duplicate paths/assets."
+          }
+          foreach ($record in $records) {
+            $assetPath = Join-Path 'release-assets' $record.asset
+            if ((Get-Item -LiteralPath $assetPath).Length -ne $record.size -or (Get-FileHash -LiteralPath $assetPath -Algorithm SHA256).Hash.ToLowerInvariant() -ne $record.sha256) {
+              throw "Release payload verification failed for $($record.path)."
+            }
+          }
+          if (-not ($records.path -contains 'Dataviz.exe') -or -not ($records.path -contains 'build-info.txt') -or -not ($records.path -contains 'Update-Dataviz.ps1')) {
+            throw "Release payload is missing required application or updater files."
+          }
       - uses: actions/upload-artifact@v4
         with:
-          name: Dataviz-Windows
-          path: dist/
-
+          name: Dataviz-Windows-Files
+          path: release-assets/
   publish:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: [core, windows]
@@ -54,15 +89,15 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: Dataviz-Windows
-          path: package
+          name: Dataviz-Windows-Files
+          path: release-assets
       - shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          Compress-Archive -Path package/* -DestinationPath Dataviz-Windows.zip
-          (Get-FileHash Dataviz-Windows.zip -Algorithm SHA256).Hash | Set-Content Dataviz-Windows.sha256 -Encoding ascii
           $tag = "build-${{ github.run_number }}"
-          gh release create $tag Dataviz-Windows.zip Dataviz-Windows.sha256 --target "${{ github.sha }}" --title "Dataviz build ${{ github.run_number }}" --notes "Verified Windows build; extract the complete folder." --latest
+          $assets = @(Get-ChildItem -LiteralPath release-assets -File | Sort-Object Name | ForEach-Object { $_.FullName })
+          if ($assets.Count -lt 3) { throw "Release asset set is incomplete." }
+          & gh release create $tag @assets --target "${{ github.sha }}" --title "Dataviz build ${{ github.run_number }}" --notes "Verified Windows build. Individual files are integrity-checked by the Dataviz updater; no archive required." --latest
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
