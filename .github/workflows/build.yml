@@ -3,6 +3,9 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+concurrency:
+  group: dataviz-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   core:
     runs-on: ubuntu-latest
@@ -23,6 +26,11 @@ jobs:
       - run: cmake -S . -B build -DDATAVIZ_STUDIO=ON
       - run: cmake --build build --config Release --parallel 2
       - run: ctest --test-dir build -C Release --output-on-failure
+      - shell: pwsh
+        run: |
+          $env:QT_QPA_PLATFORM = 'offscreen'
+          & build/Release/Dataviz.exe --smoke-test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist
