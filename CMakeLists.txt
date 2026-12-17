@@ -63,3 +63,11 @@ add_dataviz_test(test_annotation)
 add_dataviz_test(test_imageexporter)
 
 add_dataviz_test(test_renderer)
+
+add_dataviz_test(test_extended)
+option(DATAVIZ_STUDIO "Build Qt desktop studio" OFF)
+if(DATAVIZ_STUDIO)
+  find_package(Qt6 REQUIRED COMPONENTS Widgets Svg)
+  add_executable(Dataviz WIN32 app/main.cpp)
+  target_link_libraries(Dataviz PRIVATE dataviz Qt6::Widgets Qt6::Svg)
+endif()
