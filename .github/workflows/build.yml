@@ -1,0 +1,36 @@
+name: Dataviz build
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build --parallel 2
+      - run: ctest --test-dir build --output-on-failure
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          arch: win64_msvc2022_64
+          cache: true
+      - run: cmake -S . -B build -DDATAVIZ_STUDIO=ON
+      - run: cmake --build build --config Release --parallel 2
+      - run: ctest --test-dir build -C Release --output-on-failure
+      - shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist
+          Copy-Item build/Release/Dataviz.exe dist/
+          windeployqt --release --no-translations dist/Dataviz.exe
+          Copy-Item LICENSE dist/
+          Copy-Item data/input dist/data -Recurse
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Dataviz-Windows
+          path: dist/

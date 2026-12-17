@@ -1,16 +1,15 @@
 # Dataviz — Statistical Visualization Studio
 
-Development successor to [Group 4 C++ Data Visualization Library](https://github.com/Ahumuza-Blessing/DATA_VISUALISATION_LIBRARY). Original MIT license retained. Source migration pending.
+C++17 desktop statistics workbench based on the [Group 4 Data Visualization Library](https://github.com/Ahumuza-Blessing/DATA_VISUALISATION_LIBRARY). Original MIT license and attribution are preserved in LICENSE and docs/UPSTREAM_README.md.
 
-## Scope
-Statistical visualization and analysis, not engineering simulation. Preserve the original ten C++17 modules and SVG export.
+## First desktop implementation
+Qt 6 Widgets, editable CSV table, X/Y selectors, sample data, plot title, pan/zoom, theme toggle, PNG/PDF export. SVG export for the original three plots. Thirteen plot modes: Histogram, Count, KDE, Line, Scatter, Bar, Pie, Donut, Box, ECDF, Area, Step, Regression. The original three use the upstream SVG renderer; color/grid settings currently apply to custom-rendered plots only. Statistical core adds interpolated quantiles, Tukey box summaries, Pearson correlation, OLS and Spearman ranks.
 
-## Development sequence
-1. Import upstream source and run ten baseline tests.
-2. Add Qt desktop workspace, CSV import, data editor, plot gallery and plot properties.
-3. Basic plots: line, scatter, bar, grouped and stacked bar, pie, donut, box, violin, ECDF and area.
-4. Advanced plots: heatmap, correlation matrix, regression, hexbin, joint and pair plots, density contours, 3D scatter and surfaces, treemap and sunburst.
-5. Descriptive statistics, regression, correlation, probability distributions and inferential statistics.
-6. Export, project persistence and Windows packaging.
+## Build
+Core only: cmake -S . -B build && cmake --build build && ctest --test-dir build --output-on-failure
+Desktop (Qt 6 Widgets and Svg installed): cmake -S . -B build -DDATAVIZ_STUDIO=ON
+Then cmake --build build --config Release and ctest --test-dir build -C Release --output-on-failure.
+Windows CI uploads a deployable folder as Dataviz-Windows when successful.
 
-Each plot needs numerical and rendering tests. Engineering plots belong in EngineeringLab and CircuitBench.
+## Remaining
+Verify CI and manual desktop operation; improve graph controls and export consistency; implement violin, swarm, grouped/stacked bars, heatmaps, pair/joint plots, hexbin, contours, 3D, treemap, inferential statistics, project saving, Excel/JSON import, installer. Engineering-specific plots are out of scope.
