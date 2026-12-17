@@ -38,6 +38,10 @@ jobs:
           windeployqt --release --no-translations dist/Dataviz.exe
           Copy-Item LICENSE dist/
           Copy-Item scripts/Update-Dataviz.ps1 dist/
+          $tokens = $null
+          $parseErrors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path scripts/Update-Dataviz.ps1), [ref]$tokens, [ref]$parseErrors) | Out-Null
+          if ($parseErrors.Count -gt 0) { $parseErrors | ForEach-Object { Write-Error $_.Message }; throw "Updater PowerShell syntax validation failed." }
           Set-Content -Path dist/build-info.txt -Value "${{ github.run_number }}" -Encoding ascii
           Copy-Item data/input dist/data -Recurse
           $root = (Resolve-Path dist).Path
