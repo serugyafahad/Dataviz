@@ -32,3 +32,8 @@ GitHub Actions provides a Windows deployment folder artifact when all build step
 
 ## Known limitations
 First-pass advanced renderers require numerical and visual validation. Hexbin uses rectangular bin assignment with hexagonal markers; density contour uses discretized density boundaries; 3D is fixed projection, not rotatable. Confidence intervals use a normal approximation; error bars show standard error. Time series uses observation order. Original SVG plots do not yet honor all styling controls. Full inferential testing, Excel import, report generation and interactive 3D remain pending. The offscreen smoke test is a crash check, not a statistical correctness proof. Engineering plots remain out of scope.
+
+## Project policies
+
+- [Contributing](CONTRIBUTING.md) — build, testing and statistical review expectations.
+- [Security](SECURITY.md) — vulnerability reporting and data-handling guidance.
