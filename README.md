@@ -1,4 +1,8 @@
 # Dataviz Studio — Statistical Visualization
+
+![Dataviz Studio logo](resources/dataviz.svg)
+
+
 C++17 / Qt 6 desktop workbench based on the [Group 4 Data Visualization Library](https://github.com/Ahumuza-Blessing/DATA_VISUALISATION_LIBRARY). Original MIT license and attribution retained in LICENSE and docs/UPSTREAM_README.md.
 
 ## Plot gallery (39 modes)
